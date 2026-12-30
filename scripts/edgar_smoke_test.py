@@ -1,12 +1,13 @@
 import httpx
 import asyncio
 import json
+import logging
 from datetime import datetime, timedelta
 from pathlib import Path
 from briefing.config import HEADERS
 import briefing.constants as c
 from briefing.parsing.sections import parse_10k
-import logging
+from briefing.edgar.filings import EdgarError, latest_10k, map_ticker_to_cik
 
 # Script specific constants
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -15,14 +16,6 @@ RESULTS = PROJECT_ROOT / "tests" / "expected_results"
 COMPANIES = ["NVDA", "JNJ", "CAT", "CVS"]
 log = logging.getLogger(__name__)
 logging.basicConfig(level=logging.INFO)
-
-
-class EdgarError(Exception):
-    """Something went wrong talking to EDGAR."""
-
-
-class FilingNotFound(EdgarError):
-    """The company has no filing of the requested type"""
 
 
 # Helpers
@@ -64,29 +57,6 @@ def open_file(file: Path) -> dict:
     except FileNotFoundError:
         data = {}
     return data
-
-
-def map_ticker_to_cik(data: dict) -> dict:
-    cik_map = {}
-    # Don't need guards for KeyError because format is predictable from EDGAR
-    for _, v in data.items():
-        formatted_cik = str(v["cik_str"]).zfill(c.CIK_LEN)
-        cik_map[v["ticker"]] = {"cik": formatted_cik, "title": v["title"]}
-    return cik_map
-
-
-def latest_10k(raw: dict) -> dict:
-    if not raw:
-        raise EdgarError("Empty submission response")
-    recent = raw["filings"]["recent"]
-    keys = c.FILING_KEYS
-    combined = [
-        dict(zip(keys, row)) for row in zip(*(recent[k] for k in keys), strict=True)
-    ]
-    filtered = [r for r in combined if r["form"] == "10-K"]
-    if not filtered:
-        raise FilingNotFound(f"No 10-K in recent filings for CIK {raw['cik']}")
-    return max(filtered, key=lambda r: r["filingDate"])
 
 
 async def process_company(

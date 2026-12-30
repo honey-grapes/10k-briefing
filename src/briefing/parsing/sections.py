@@ -12,6 +12,8 @@ Strategy:
 from __future__ import annotations
 
 import re
+import warnings
+from bs4 import XMLParsedAsHTMLWarning
 from dataclasses import dataclass, field
 
 from bs4 import BeautifulSoup, Comment, NavigableString, Tag
@@ -174,6 +176,7 @@ def _block_ancestor(node: NavigableString) -> Tag:
 
 
 def _clean_soup(html: str) -> BeautifulSoup:
+    warnings.filterwarnings("ignore", category=XMLParsedAsHTMLWarning)
     soup = BeautifulSoup(html, "lxml")
     for tag in soup.find_all(["script", "style", "ix:header"]):
         tag.decompose()
