@@ -1,6 +1,7 @@
 # Check filing processing
 import pytest
-from briefing.edgar.filings import FilingNotFound, EdgarError, latest_10k
+from briefing.edgar.filings import latest_10k
+from briefing.edgar.errors import EdgarError, FilingNotFound
 
 
 def submissions(forms, dates):
@@ -23,7 +24,7 @@ def test_picks_newest_10k():
     data = submissions(
         ["10-Q", "10-K", "10-K"], ["2026-05-01", "2026-02-01", "2025-02-01"]
     )
-    assert latest_10k(data)["accessionNumber"] == "a1"
+    assert latest_10k(data).accessionNumber == "a1"
 
 
 def test_no_10k_raises():

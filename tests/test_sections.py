@@ -5,23 +5,23 @@ from briefing.parsing.sections import _match_item
 
 
 def test_required_items_found(parsed):
-    _, filing = parsed
+    filing = parsed["filing"]
     assert set(REQUIRED_ITEMS) <= filing.sections.keys()
 
 
 def test_no_warnings(parsed):
-    _, filing = parsed
+    filing = parsed["filing"]
     assert filing.warnings == []
 
 
 def test_sections_length(parsed):
-    _, filing = parsed
+    filing = parsed["filing"]
     for item in ("1A", "7"):
         assert filing.sections[item].word_count > 3000, item
 
 
 def test_matches_expected(parsed, expected):
-    _, filing = parsed
+    filing = parsed["filing"]
     assert filing.sections.keys() == expected["sections"].keys()
     for item, exp in expected["sections"].items():
         cur = filing.sections[item]

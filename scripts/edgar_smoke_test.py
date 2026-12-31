@@ -1,13 +1,26 @@
 import httpx
 import asyncio
-import json
 import logging
-from datetime import datetime, timedelta
+import sqlite3
+from contextlib import closing
+
 from pathlib import Path
+
 from briefing.config import HEADERS
 import briefing.constants as c
 from briefing.parsing.sections import parse_10k
-from briefing.edgar.filings import EdgarError, latest_10k, map_ticker_to_cik
+from briefing.edgar.client import EdgarClient
+from briefing.edgar.errors import EdgarError, TickerNotFound
+from briefing.edgar.filings import latest_10k, fetch_10k_html, fetch_submissions
+from briefing.edgar.tickers import load_cik_map, lookup
+from briefing.storage.files import write_file
+from briefing.storage.db import (
+    connect,
+    init_db,
+    save_company,
+    save_filing,
+    save_sections,
+)
 
 # Script specific constants
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -19,82 +32,44 @@ logging.basicConfig(level=logging.INFO)
 
 
 # Helpers
-async def fetch_data(client: httpx.AsyncClient, uri: str) -> httpx.Response:
-    res = await client.get(uri, timeout=c.TIMEOUT, follow_redirects=True)
-    res.raise_for_status()
-    return res
-
-
-def is_stale(path: Path, days: int = c.STALE) -> bool:
-    age = datetime.now() - datetime.fromtimestamp(path.stat().st_mtime)
-    return age > timedelta(days=days)
-
-
-def _save_file(file: Path, data: dict, mode="x") -> None:
-    path = Path(file)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, mode, encoding="utf-8") as f:
-        if path.suffix.lower() in {".htm", ".html"}:
-            f.write(str(data))
-        else:
-            json.dump(data, f, indent=4)
-
-
-def write_file(file: Path, data: dict, overwrite=False) -> None:
-    try:
-        _save_file(file, data, mode="x")
-    except FileExistsError:
-        target_json = Path(file)
-        is_stale = is_stale(target_json)
-        if overwrite or is_stale:
-            _save_file(file, data, mode="w")
-
-
-def open_file(file: Path) -> dict:
-    try:
-        with open(file, "r", encoding="utf-8") as f:
-            data = json.load(f)
-    except FileNotFoundError:
-        data = {}
-    return data
-
-
 async def process_company(
-    client: httpx.AsyncClient, ticker: str, company_info: dict
+    client: EdgarClient, conn: sqlite3.Connection, ticker: str, company_info: dict
 ) -> None:
     cik = company_info["cik"]
-    res = await fetch_data(client, f"{c.FILING_URI}CIK{cik}.json")
-    submission = res.json()
+    submission = await fetch_submissions(client, cik)
     write_file(c.DATA_DIR / f"{ticker}.json", submission, True)
-
     # GET 10k
     filing = latest_10k(submission)
-    cleaned_accession = filing["accessionNumber"].replace("-", "")
-    doc = filing["primaryDocument"]
-    api_url = f"{c.DOC_URI}{int(cik)}/{cleaned_accession}/{doc}"
-    res = await fetch_data(client, api_url)
-    file_name = filing["primaryDocument"]
-    parsed = parse_10k(res.text, filing["accessionNumber"], cik)
-    write_file(FIXTURES / file_name, res.text, True)
+    html_data = await fetch_10k_html(client, cik, filing)
+    file_name = filing.primaryDocument
+    parsed = parse_10k(html_data, filing.accessionNumber, cik)
+    write_file(FIXTURES / file_name, html_data, True)
     write_file(RESULTS / f"{ticker}.json", parsed.model_dump(), True)
+    html_path = c.DATA_DIR / "html" / filing.accessionNumber / filing.primaryDocument
+    write_file(html_path, html_data, True)
+    save_company(conn, cik, ticker, company_info["title"], submission.get("sic"))
+    save_filing(conn, cik, filing, html_path)
+    save_sections(conn, parsed)
 
 
 async def main() -> None:
-    async with httpx.AsyncClient(headers=HEADERS, timeout=c.TIMEOUT) as client:
-        # Get Ticker to CIK map
-        if not c.CIK_MAP.is_file() or is_stale(c.CIK_MAP):
-            res = await fetch_data(client, c.TICKER_MAP, True)
-            formatted_cik_map = map_ticker_to_cik(res.json())
-            write_file(c.CIK_MAP, formatted_cik_map)
-
-        # Get company filings
-        cik_map = open_file(c.CIK_MAP)
-        for ticker in COMPANIES:
-            try:
-                company_info = cik_map[ticker]
-                await process_company(client, ticker, company_info)
-            except (EdgarError, httpx.HTTPError, KeyError) as e:
-                log.warning("Skipping %s: %s", ticker, e)
+    client = EdgarClient(HEADERS)
+    with closing(connect(c.DB)) as conn:
+        init_db(conn)
+        async with client:
+            await load_cik_map(client)
+            for ticker in COMPANIES:
+                try:
+                    company_info = lookup(ticker)
+                    await process_company(client, conn, ticker, company_info)
+                except (
+                    EdgarError,
+                    httpx.HTTPError,
+                    TickerNotFound,
+                    FileNotFoundError,
+                    sqlite3.Error,
+                ) as e:
+                    log.warning("Skipping %s: %s", ticker, e)
 
 
 if __name__ == "__main__":
