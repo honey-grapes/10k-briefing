@@ -1,3 +1,4 @@
+import re
 from typing import Final
 from pathlib import Path
 
@@ -33,3 +34,36 @@ FILING_KEYS: Final = (
     "primaryDocument",
 )
 REQUIRED_ITEMS: Final = ("1", "1A", "3", "7", "7A", "9", "9A")
+
+# Summarization
+PACKAGE_ROOT: Final = PROJECT_ROOT / "src" / "briefing"
+PROMPT_PATH: Final = PACKAGE_ROOT / "prompts"
+PROMPT_PREFIX: Final = "map_item_"
+NUMERIC_REGEX: Final = re.compile(
+    r"""
+(?:
+    # Branch 1: Accounting parentheses
+    \(
+        \s*(?:[-+−])?\s*
+        (?:(?:US|C|A|HK)?[\$€£¥]|\b(?:USD|EUR|GBP|JPY|CAD)\b)?\s*
+        (?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)
+        \s*
+        (?:%|(?:hundred|thousand|million|billion|trillion|MM|bn|tn|[KMBT]|bps?|pp|pts|x|shares?|/share|per\s+share)\b)?
+    \s*\)
+|
+    # Branch 2: Standard numeric financial values
+    (?:[-+−])?\s*
+    (?:(?:US|C|A|HK)?[\$€£¥]|\b(?:USD|EUR|GBP|JPY|CAD)\b)?\s*
+    (?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)
+    \s*
+    (?:%|(?:hundred|thousand|million|billion|trillion|MM|bn|tn|[KMBT]|bps?|pp|pts|x|shares?|/share|per\s+share)\b)?
+|
+    # Branch 3: Word-based amounts
+    \b(?:a|an)\s+(?:hundred|thousand|million|billion|trillion)\b
+)
+""",
+    flags=re.VERBOSE | re.IGNORECASE,
+)
+NOT_FIGURES: Final = re.compile(
+    r"\bItems?\s+\d+[A-D]?\b|\b(?:10-K|10-Q|8-K)\b", re.IGNORECASE
+)
