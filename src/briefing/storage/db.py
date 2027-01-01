@@ -1,9 +1,11 @@
 import sqlite3
 import json
+import uuid
 from pathlib import Path
 from datetime import datetime
 from briefing.edgar.filings import FilingRef
 from briefing.parsing.sections import ParsedFiling, Section
+from briefing.summarize.models import SectionSummary, Metadata, SummaryDetails
 
 
 def connect(path: Path | str) -> sqlite3.Connection:
@@ -80,6 +82,40 @@ def save_sections(conn: sqlite3.Connection, parsed: ParsedFiling) -> None:
         )
 
 
+def save_summary(
+    conn: sqlite3.Connection,
+    accession: str,
+    item: str,
+    summary: str,
+    metadata: Metadata,
+    warnings: list[str],
+) -> None:
+    with conn:
+        conn.execute(
+            """INSERT INTO summaries (
+            accession,item,method,
+            model,effort,prompt_version,
+            summary,warnings,input_tokens,output_tokens,
+            reasoning_tokens,latency_s) VALUES (?, ?, ?, ?, ?, ?,?, ?, ?, ?, ?, ?)
+					ON CONFLICT(accession, item, method, model, effort, prompt_version)
+					DO NOTHING;""",
+            (
+                accession,
+                item,
+                metadata.method,
+                metadata.model,
+                metadata.effort,
+                metadata.prompt_version,
+                summary,
+                json.dumps(warnings),
+                metadata.input_tokens,
+                metadata.output_tokens,
+                metadata.reasoning_tokens,
+                metadata.latency_s,
+            ),
+        )
+
+
 def get_sections(conn: sqlite3.Connection, accession: str) -> list[Section]:
     rows = conn.execute(
         "SELECT * FROM sections WHERE accession = ? ORDER BY rowid", (accession,)
@@ -94,3 +130,42 @@ def get_sections(conn: sqlite3.Connection, accession: str) -> list[Section]:
         )
         for r in rows
     ]
+
+
+def get_summary(
+    conn: sqlite3.Connection,
+    accession: str,
+    item: str,
+    method: str,
+    model: str,
+    effort: str,
+    prompt_version: str,
+) -> SummaryDetails | None:
+    summary = conn.execute(
+        """SELECT * FROM summaries WHERE
+            accession = ?
+            AND item = ?
+            AND method = ?
+            AND model = ?
+            AND effort = ?
+            AND prompt_version = ?""",
+        (accession, item, method, model, effort, prompt_version),
+    ).fetchone()
+
+    if not summary:
+        return None
+
+    return SummaryDetails(
+        summary=SectionSummary.model_validate_json(summary["summary"]),
+        metadata=Metadata(
+            method=method,
+            model=model,
+            effort=effort,
+            prompt_version=prompt_version,
+            latency_s=summary["latency_s"],
+            input_tokens=summary["input_tokens"],
+            output_tokens=summary["output_tokens"],
+            reasoning_tokens=summary["reasoning_tokens"],
+        ),
+        warnings=json.loads(summary["warnings"]),
+    )

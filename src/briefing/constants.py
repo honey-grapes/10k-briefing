@@ -34,6 +34,7 @@ FILING_KEYS: Final = (
     "primaryDocument",
 )
 REQUIRED_ITEMS: Final = ("1", "1A", "3", "7", "7A", "9", "9A")
+SECTIONS_TO_SUMMARIZE: Final = ("1", "1A", "3", "7", "7A")
 
 # Summarization
 PACKAGE_ROOT: Final = PROJECT_ROOT / "src" / "briefing"
@@ -65,5 +66,11 @@ NUMERIC_REGEX: Final = re.compile(
     flags=re.VERBOSE | re.IGNORECASE,
 )
 NOT_FIGURES: Final = re.compile(
-    r"\bItems?\s+\d+[A-D]?\b|\b(?:10-K|10-Q|8-K)\b", re.IGNORECASE
+    r"""
+    \bItems?\s+\d+[A-D]?\b
+    | \b(?:10-K|10-Q|8-K)\b
+    | \bfiscal(?:\s+years?)?\s+\d{4}(?:\s*[-–]\s*\d{2,4})?\b   # fiscal 2026, fiscal years 2025-2026
+    | \bFY\s?\d{2,4}\b                                           # FY2026, FY26
+    """,
+    flags=re.VERBOSE | re.IGNORECASE,
 )

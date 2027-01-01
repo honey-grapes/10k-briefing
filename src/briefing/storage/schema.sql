@@ -36,7 +36,7 @@ CREATE TABLE IF NOT EXISTS summaries (
   model             TEXT NOT NULL,          -- from the response, not the request
   effort            TEXT,                   -- thinking level; NULL if the model has none
   prompt_version    TEXT NOT NULL,
-  summary            TEXT NOT NULL,          -- SectionSummary or Briefing as JSON
+  summary           TEXT NOT NULL,          -- SectionSummary or Briefing as JSON
   warnings          TEXT NOT NULL DEFAULT '[]',
   input_tokens      INTEGER,
   output_tokens     INTEGER,
