@@ -47,11 +47,17 @@ def test_same_figure_in_different_formats(a, b):
     "text, expected",
     [
         ("Revenue grew 37% to $4.2 billion.", {"37", "4.2"}),
-        ("fiscal 2025-2026", {"2025", "2026"}),
         ("See Item 7A and Item 1 of this 10-K.", set()),
         ("Also discussed in the 10-Q and an 8-K.", set()),
         ("a million customers", set()),
         ("No numbers here.", set()),
+        ("fiscal 2025-2026", set()),
+        ("in fiscal year 2026", set()),
+        ("FY2026 revenue", set()),
+        (
+            "2025-2026",
+            {"2025", "2026"},
+        ),  # a bare range with no "fiscal" is still checked
     ],
 )
 def test_extract_figures(text, expected):
