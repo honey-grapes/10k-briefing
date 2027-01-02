@@ -5,7 +5,13 @@ from pathlib import Path
 from datetime import datetime
 from briefing.edgar.filings import FilingRef
 from briefing.parsing.sections import ParsedFiling, Section
-from briefing.summarize.models import SectionSummary, Metadata, SummaryDetails
+from briefing.summarize.models import (
+    SectionSummary,
+    Metadata,
+    SummaryDetails,
+    OverviewDetails,
+    Overview,
+)
 
 
 def connect(path: Path | str) -> sqlite3.Connection:
@@ -97,8 +103,8 @@ def save_summary(
             model,effort,prompt_version,
             summary,warnings,input_tokens,output_tokens,
             reasoning_tokens,latency_s) VALUES (?, ?, ?, ?, ?, ?,?, ?, ?, ?, ?, ?)
-					ON CONFLICT(accession, item, method, model, effort, prompt_version)
-					DO NOTHING;""",
+                    ON CONFLICT(accession, item, method, model, effort, prompt_version)
+                    DO NOTHING;""",
             (
                 accession,
                 item,
@@ -168,4 +174,43 @@ def get_summary(
             reasoning_tokens=summary["reasoning_tokens"],
         ),
         warnings=json.loads(summary["warnings"]),
+    )
+
+
+def get_overview(
+    conn: sqlite3.Connection,
+    accession: str,
+    item: str,
+    method: str,
+    model: str,
+    effort: str,
+    prompt_version: str,
+) -> OverviewDetails | None:
+    overview = conn.execute(
+        """SELECT * FROM summaries WHERE
+            accession = ?
+            AND item = ?
+            AND method = ?
+            AND model = ?
+            AND effort = ?
+            AND prompt_version = ?""",
+        (accession, item, method, model, effort, prompt_version),
+    ).fetchone()
+
+    if not overview:
+        return None
+
+    return OverviewDetails(
+        overview=Overview.model_validate_json(overview["summary"]),
+        metadata=Metadata(
+            method=method,
+            model=model,
+            effort=effort,
+            prompt_version=prompt_version,
+            latency_s=overview["latency_s"],
+            input_tokens=overview["input_tokens"],
+            output_tokens=overview["output_tokens"],
+            reasoning_tokens=overview["reasoning_tokens"],
+        ),
+        warnings=json.loads(overview["warnings"]),
     )
