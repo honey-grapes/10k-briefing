@@ -21,6 +21,7 @@ RETRY_STATUS: Final = (429, 502, 503, 504)
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DB: Final = PROJECT_ROOT / "data" / "filing.db"
 DATA_DIR: Final = PROJECT_ROOT / "data" / "raw"
+BRIEFINGS_DIR: Final = PROJECT_ROOT / "data" / "briefings"
 CIK_MAP: Final = DATA_DIR / "cik_map.json"
 CIK_LEN: Final = 10  # 10 characters for CIK
 STALE: Final = 30  # 30 days
@@ -40,6 +41,7 @@ SECTIONS_TO_SUMMARIZE: Final = ("1", "1A", "3", "7", "7A")
 PACKAGE_ROOT: Final = PROJECT_ROOT / "src" / "briefing"
 PROMPT_PATH: Final = PACKAGE_ROOT / "prompts"
 PROMPT_PREFIX: Final = "map_item_"
+MAX_CLAIM_WORDS: Final = 60
 NUMERIC_REGEX: Final = re.compile(
     r"""
 (?:
